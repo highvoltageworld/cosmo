@@ -5,7 +5,7 @@ import { docsBaseURL } from '@/lib/constants';
 import { formatMetric } from '@/lib/format-metric';
 import { useChartData } from '@/lib/insights-helpers';
 import { cn } from '@/lib/utils';
-import { ChevronDoubleRightIcon, CommandLineIcon, DocumentArrowDownIcon } from '@heroicons/react/24/outline';
+import { ChevronDoubleRightIcon, DocumentArrowDownIcon } from '@heroicons/react/24/outline';
 import { Component2Icon } from '@radix-ui/react-icons';
 import { EnumStatusCode } from '@wundergraph/cosmo-connect/dist/common/common_pb';
 import { migrateFromApollo } from '@wundergraph/cosmo-connect/dist/platform/v1/platform-PlatformService_connectquery';
@@ -16,7 +16,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Dispatch, SetStateAction, useContext, useEffect, useState } from 'react';
 import { FiCheck, FiCopy } from 'react-icons/fi';
-import { LuSquareDot } from 'react-icons/lu';
+import { LuBox, LuNetwork, LuSquareDot } from 'react-icons/lu';
 import { MdNearbyError } from 'react-icons/md';
 import { SiApollographql } from 'react-icons/si';
 import { Line, LineChart, ResponsiveContainer, XAxis } from 'recharts';
@@ -58,6 +58,9 @@ const MigrationDialog = ({
   setIsMigrationSuccess,
   setToken,
   isEmptyState,
+  compact,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: {
   refetch: () => void;
   isMigrating: boolean;
@@ -65,6 +68,9 @@ const MigrationDialog = ({
   setIsMigrationSuccess: Dispatch<SetStateAction<boolean>>;
   setToken: Dispatch<SetStateAction<string | undefined>>;
   isEmptyState?: boolean;
+  compact?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) => {
   const router = useRouter();
   const {
@@ -94,7 +100,10 @@ const MigrationDialog = ({
 
   const { mutate } = useMutation(migrateFromApollo);
 
-  const [open, setOpen] = useState(migrate || false);
+  const [internalOpen, setInternalOpen] = useState(migrate || false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = isControlled ? (controlledOnOpenChange ?? setInternalOpen) : setInternalOpen;
 
   const onSubmit: SubmitHandler<MigrateInput> = (data) => {
     setIsMigrating(true);
@@ -140,22 +149,30 @@ const MigrationDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        className={cn({
-          'min-h-[254px]': !isEmptyState,
-        })}
-      >
-        <Card className="flex h-full flex-col justify-center gap-y-2 bg-transparent p-4 group-hover:border-ring dark:hover:border-input-active ">
-          <div className="flex items-center justify-center gap-x-5">
-            <SiApollographql className="h-10 w-10" />
-            <ChevronDoubleRightIcon className="animation h-8 w-8" />
-            <Logo width={50} height={50} />
-          </div>
-          <p className="bg-gradient-to-r from-purple-500 to-pink-500 bg-clip-text text-xl font-semibold text-transparent">
-            Migrate from Apollo
-          </p>
-        </Card>
-      </DialogTrigger>
+      {!isControlled && (
+        compact ? (
+          <DialogTrigger asChild>
+            <button className="shrink-0 text-sm text-primary hover:underline">Migrate from Apollo →</button>
+          </DialogTrigger>
+        ) : (
+          <DialogTrigger
+            className={cn({
+              'min-h-[254px]': !isEmptyState,
+            })}
+          >
+            <Card className="flex h-full flex-col justify-center gap-y-2 bg-transparent p-4 group-hover:border-ring dark:hover:border-input-active ">
+              <div className="flex items-center justify-center gap-x-5">
+                <SiApollographql className="h-10 w-10" />
+                <ChevronDoubleRightIcon className="animation h-8 w-8" />
+                <Logo width={50} height={50} />
+              </div>
+              <p className="bg-gradient-to-r from-purple-500 to-pink-500 bg-clip-text text-xl font-semibold text-transparent">
+                Migrate from Apollo
+              </p>
+            </Card>
+          </DialogTrigger>
+        )
+      )}
       <DialogContent>
         {!isMigrating ? (
           <>
@@ -404,66 +421,122 @@ export const Empty = ({
   const {
     namespace: { name: namespace },
   } = useWorkspace();
+  const [migrationOpen, setMigrationOpen] = useState(false);
 
   let labels = 'team=A';
   return (
     <EmptyState
-      className="h-auto"
-      icon={<CommandLineIcon />}
-      title="No graphs found"
-      description={
-        <>
-          Use the CLI tool to create either a federated graph ({' '}
-          <a
-            target="_blank"
-            rel="noreferrer"
-            href={docsBaseURL + '/cli/federated-graph/create'}
-            className="text-primary"
-          >
-            docs
-          </a>{' '}
-          ) or a monograph ({' '}
-          <a target="_blank" rel="noreferrer" href={docsBaseURL + '/cli/monograph/create'} className="text-primary">
-            docs
-          </a>{' '}
-          ).
-        </>
-      }
-      actions={
-        <div className="flex flex-col gap-y-6">
-          <Tabs defaultValue="federated" className="mt-8 w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="federated">Federated Graph</TabsTrigger>
-              <TabsTrigger value="monograph">Monograph</TabsTrigger>
-            </TabsList>
-            <TabsContent value="federated">
-              <CLI
-                command={`npx wgc federated-graph create production --namespace ${namespace} --label-matcher ${labels} --routing-url http://localhost:3002/graphql`}
-              />
-            </TabsContent>
-            <TabsContent value="monograph">
-              <CLI
-                command={`npx wgc monograph create production --namespace ${namespace} --routing-url http://localhost:3002/graphql  --graph-url http://localhost:4000/graphql`}
-              />
-            </TabsContent>
-          </Tabs>
+      eyebrow="Get started"
+      title="Create your first graph"
+      description="A graph is the unified API layer that combines your services into a single endpoint. Choose the architecture that fits your team."
+    >
+      <div className="mt-8 flex flex-col gap-y-6 text-left">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Card 1 — Federated Graph (primary) */}
+          <div className="flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/[0.03] p-4">
+            <div className="flex items-start justify-between">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
+                <LuNetwork className="h-5 w-5 text-primary" />
+              </div>
+              <span className="rounded bg-primary/10 px-2 py-1 text-xs font-semibold uppercase text-primary">
+                RECOMMENDED
+              </span>
+            </div>
+            <div>
+              <p className="text-sm font-medium">Federated Graph</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Combine multiple subgraph services into one unified API. Ideal for teams working across distributed
+                services.
+              </p>
+            </div>
+            <CLI
+              command={`npx wgc federated-graph create production --namespace ${namespace} --label-matcher ${labels} --routing-url http://localhost:3002/graphql`}
+              className="bg-background"
+            />
+            <a
+              href={docsBaseURL + '/cli/federated-graph/create'}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-primary hover:underline"
+            >
+              View docs →
+            </a>
+          </div>
 
-          {checkUserAccess({ rolesToBe: ['organization-admin', 'organization-developer'] }) && (
-            <>
-              <span className="text-sm font-bold">OR</span>
-              <MigrationDialog
-                refetch={refetch}
-                setIsMigrationSuccess={setIsMigrationSuccess}
-                isEmptyState={true}
-                setToken={setToken}
-                isMigrating={isMigrating}
-                setIsMigrating={setIsMigrating}
-              />
-            </>
-          )}
+          {/* Card 2 — Monograph (secondary) */}
+          <div className="flex flex-col gap-3 rounded-lg border p-4">
+            <div className="flex items-start justify-between">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted">
+                <LuBox className="h-5 w-5 text-muted-foreground" />
+              </div>
+              <span className="rounded bg-muted px-2 py-1 text-xs font-semibold uppercase text-muted-foreground">
+                ALTERNATIVE
+              </span>
+            </div>
+            <div>
+              <p className="text-sm font-medium">Monograph</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                A single, self-contained graph from one service. Best for smaller teams or simpler API architectures.
+              </p>
+            </div>
+            <CLI
+              command={`npx wgc monograph create production --namespace ${namespace} --routing-url http://localhost:3002/graphql  --graph-url http://localhost:4000/graphql`}
+            />
+            <a
+              href={docsBaseURL + '/cli/monograph/create'}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+            >
+              View docs →
+            </a>
+          </div>
         </div>
-      }
-    />
+
+        {checkUserAccess({ rolesToBe: ['organization-admin', 'organization-developer'] }) && (
+          <>
+            {/* OR MIGRATE divider */}
+            <div className="relative flex items-center">
+              <div className="flex-1 border-t" />
+              <span className="mx-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                OR MIGRATE
+              </span>
+              <div className="flex-1 border-t" />
+            </div>
+
+            {/* Apollo migration row */}
+            <button
+              type="button"
+              onClick={() => setMigrationOpen(true)}
+              className="flex w-full items-center gap-4 rounded-lg border p-4 text-left transition-colors hover:bg-accent/50"
+            >
+              <div className="flex shrink-0 items-center gap-2">
+                <SiApollographql className="h-6 w-6" />
+                <ChevronDoubleRightIcon className="h-4 w-4 text-muted-foreground" />
+                <Logo width={24} height={24} />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-medium">Already using Apollo Studio?</p>
+                <p className="text-xs text-muted-foreground">
+                  Migrate your existing graphs to Cosmo in a few steps.
+                </p>
+              </div>
+              <span className="shrink-0 text-sm text-primary">Migrate from Apollo →</span>
+            </button>
+            <MigrationDialog
+              refetch={refetch}
+              setIsMigrationSuccess={setIsMigrationSuccess}
+              isEmptyState={true}
+              setToken={setToken}
+              isMigrating={isMigrating}
+              setIsMigrating={setIsMigrating}
+              open={migrationOpen}
+              onOpenChange={setMigrationOpen}
+            />
+          </>
+        )}
+      </div>
+    </EmptyState>
   );
 };
 
